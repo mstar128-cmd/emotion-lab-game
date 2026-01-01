@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>情緒元素實驗室 (完全版)</title>
+    <style>
+        :root {
+            --cell-size: 52px;
+            --gap: 4px;
+            --bg-color: #f0f2f5;
+            --sidebar-width: 380px;
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 { margin: 0 0 10px 0; text-align: center; font-size: 1.6rem; color: #333; letter-spacing: 1px; }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            gap: 20px;
+            justify-content: center;
+            align-items: flex-start;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* --- 地圖區 --- */
+        .map-wrapper {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            padding: 30px;
+            position: relative;
+        }
+
+        .periodic-table {
+            display: grid;
+            grid-template-columns: 40px repeat(18, var(--cell-size));
+            grid-template-rows: 40px repeat(6, var(--cell-size));
+            gap: var(--gap);
+            position: relative;
+        }
+
+        .axis-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: #888;
+            font-weight: bold;
+        }
+
+        .corner-label {
+            position: relative;
+            font-size: 12px;
+            color: #888;
+            font-weight: bold;
+        }
+        .corner-arrow-h { position: absolute; top: 5px; left: 25px; white-space: nowrap; }
+        .corner-arrow-v { position: absolute; top: 25px; left: 0px; writing-mode: vertical-lr; }
+
+        .element-cell {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            font-weight: bold;
+            color: #333;
+            border-radius: 6px;
+            user-select: none;
+            cursor: default;
+            position: relative;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05);
+            transition: transform 0.1s;
+            text-align: center;
+            line-height: 1.2;
+        }
+        .element-cell.selectable {
+            cursor: pointer;
+            box-shadow: 0 0 0 3px #4ecdc4;
+            transform: scale(1.05);
+            z-index: 5;
+        }
+
+        /* 顏色分類 */
+        .c-yellow { background-color: #F8C626; }
+        .c-beige { background-color: #EBDCB2; }
+        .c-brown { background-color: #D6BD8D; }
+        .c-gray { background-color: #D3D3D3; }
+        .c-green1 { background-color: #8CD842; }
+        .c-green2 { background-color: #66BB6A; color: white; }
+        .c-cyan { background-color: #5FD3BC; }
+        .c-blue1 { background-color: #56C1D6; }
+        .c-sky { background-color: #89CFF0; }
+        .c-indigo { background-color: #A6B1E1; }
+        .c-purple1 { background-color: #C6A4D6; }
+        .c-purple2 { background-color: #9D7AD2; color: white; }
+        .c-purple3 { background-color: #9575CD; color: white; }
+        .c-violet { background-color: #B86FCC; color: white; }
+        .c-pink { background-color: #F48FB1; }
+        .c-red { background-color: #F06292; color: white; }
+
+        /* 棋子 */
+        .token {
+            width: 24px; height: 24px;
+            font-size: 12px; font-weight: 900;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            color: white;
+            text-shadow: 0 1px 1px rgba(0,0,0,0.5);
+            grid-column-end: span 1; grid-row-end: span 1;
+            place-self: center;
+            z-index: 20;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .token.preview { opacity: 0.5; transform: scale(0.8); animation: pulse-preview 1s infinite; }
+        @keyframes pulse-preview { 0% {opacity:0.4;} 50% {opacity:0.8;} 100% {opacity:0.4;} }
+
+        /* 目標框 */
+        .token-target { 
+            grid-column-end: span 1; grid-row-end: span 1;
+            place-self: stretch;
+            background-color: transparent; 
+            border: 4px solid #FF4444; 
+            border-radius: 6px;
+            z-index: 10;
+            animation: pulse-target 2s infinite;
+            pointer-events: none;
+        }
+        @keyframes pulse-target { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(1.02); } 100% { opacity: 1; transform: scale(1); } }
+
+        /* --- 右側面板 --- */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 95%;
+            overflow-y: auto;
+        }
+
+        .info-card { 
+            background: #FFFDE7; 
+            border-left: 5px solid #FFD600; 
+            padding: 15px; 
+            border-radius: 8px; 
+            line-height: 1.6;
+            color: #444;
+        }
+        .scenario-text { font-size: 1.1em; font-weight: bold; margin-top: 5px; color: #222; }
+
+        .control-panel { 
+            background: #F8F9FA; 
+            padding: 20px; 
+            border-radius: 12px; 
+            border: 1px solid #E9ECEF; 
+            text-align: center;
+        }
+
+        /* 人數選擇區 */
+        .player-select-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .p-btn {
+            padding: 12px;
+            background: white;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .p-btn:hover { background: #f0f0f0; }
+        .p-btn.selected { border-color: #388E3C; background: #E8F5E9; color: #2E7D32; font-weight: bold; }
+
+        /* 骰子區域 */
+        .dice-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100px;
+            margin: 15px 0;
+        }
+        .dice-box {
+            width: 80px; height: 80px;
+            background: white;
+            border: 2px solid #333;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            font-weight: bold;
+            color: #333;
+            box-shadow: 0 4px 0 #333;
+            cursor: pointer;
+            transition: all 0.1s;
+            user-select: none;
+        }
+        .dice-box:active { transform: translateY(4px); box-shadow: 0 0 0 #333; }
+        .dice-box.disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+        .dice-label { font-size: 14px; color: #666; margin-top: 5px; }
+
+        .btn-main { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; transition: transform 0.1s; }
+        .btn-main:active { transform: scale(0.98); }
+        .bg-green { background: #388E3C; } .bg-green:hover { background: #2E7D32; }
+        .bg-blue { background: #1976D2; } .bg-blue:hover { background: #1565C0; }
+        .bg-red { background: #D32F2F; } .bg-red:hover { background: #C62828; }
+        .bg-disabled { background: #BDBDBD; cursor: not-allowed; }
+
+        .player-status-row { display: flex; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
+        .player-status-row.active { background: #E3F2FD; border-radius: 8px; border-bottom: none; font-weight: bold; }
+        
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+        }
+        .modal-box {
+            background: white; padding: 30px; border-radius: 12px;
+            max-width: 500px; width: 90%; text-align: left;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            animation: popIn 0.3s ease;
+            max-height: 90vh; overflow-y: auto;
+        }
+        @keyframes popIn { from {transform: scale(0.8); opacity: 0;} to {transform: scale(1); opacity: 1;} }
+
+        /* 想法卡片 */
+        .thought-card {
+            border: 1px solid #ddd;
+            border-left: 5px solid #ccc;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            background: #f9f9f9;
+        }
+        .thought-card.reached {
+            border-left-color: #4CAF50;
+            background: #E8F5E9;
+        }
+        .thought-title { font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; }
+        .thought-desc { font-size: 14px; color: #555; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <h1>🧪 情緒元素實驗室</h1>
+
+    <div class="main-container">
+        <div class="map-wrapper">
+            <div class="periodic-table" id="board">
+                <div class="corner-label" style="grid-column: 1; grid-row: 1;">
+                    <span class="corner-arrow-h">族 ➡</span>
+                    <span class="corner-arrow-v">週期 ⬇</span>
+                </div>
+                <div id="target-container"></div>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            
+            <div id="phase-start">
+                <h3>👋 歡迎來到情緒元素實驗室</h3>
+                <p>一起來探索情緒地圖，看看你會走到哪裡？</p>
+                
+                <div class="control-panel" style="margin-top:20px; text-align:left;">
+                    <label style="font-weight:bold; color:#333;">選擇玩家人數：</label>
+                    <div class="player-select-grid">
+                        <div class="p-btn" onclick="selectPlayerNum(1, this)">1人</div>
+                        <div class="p-btn" onclick="selectPlayerNum(2, this)">2人</div>
+                        <div class="p-btn" onclick="selectPlayerNum(3, this)">3人</div>
+                        <div class="p-btn selected" onclick="selectPlayerNum(4, this)">4人</div>
+                        <div class="p-btn" onclick="selectPlayerNum(5, this)">5人</div>
+                        <div class="p-btn" onclick="selectPlayerNum(6, this)">6人</div>
+                    </div>
+                </div>
+
+                <button class="btn-main bg-green" onclick="startGame()">🎲 抽取情境並開始</button>
+            </div>
+
+            <div id="scenario-area" class="hidden">
+                <div class="info-card">
+                    <small>📍 當前生活情境</small>
+                    <div class="scenario-text" id="scenario-text">--</div>
+                </div>
+            </div>
+
+            <div id="phase-placement" class="hidden">
+                <div class="control-panel">
+                    <h3 id="placement-title">請 玩家 A 選擇位置</h3>
+                    <p style="color:#666; font-size:14px;">點擊地圖格子，然後按下確認</p>
+                    <button id="btn-confirm-pos" class="btn-main bg-disabled" onclick="confirmPlacement()">✅ 確認位置</button>
+                </div>
+            </div>
+
+            <div id="phase-playing" class="hidden">
+                <div class="control-panel">
+                    <div style="font-size:1.2em; font-weight:bold; margin-bottom:10px;">
+                        輪到：<span id="turn-display" style="color:#1976D2;">--</span>
+                    </div>
+                    
+                    <div class="dice-area">
+                        <div id="dice-btn" class="dice-box" onclick="rollDice()">🎲</div>
+                    </div>
+                    <div class="dice-label">點擊骰子自動導航</div>
+                </div>
+
+                <div style="margin-top:20px;">
+                    <h4>📊 玩家狀態</h4>
+                    <div id="player-list"></div>
+                </div>
+
+                <div style="margin-top:auto;">
+                    <hr>
+                    <button class="btn-main bg-red" onclick="endGameManually()">🏁 結束遊戲並結算</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="modal-win" class="modal-overlay hidden">
+        <div class="modal-box">
+            <h2 id="modal-title" style="color:#D32F2F; text-align:center;">✨ 回合結束</h2>
+            <p id="modal-subtitle" style="text-align:center; color:#666; margin-bottom:15px;">來看看這題有哪些可能的結果？</p>
+            
+            <div id="thoughts-container" style="max-height: 300px; overflow-y: auto;"></div>
+
+            <div style="margin-top:20px; text-align:center;">
+                <button class="btn-main bg-blue" onclick="nextRound()">🔄 挑戰下一題 (重選人數)</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 資料庫 ---
+        const emotionData = [
+  { "id": "e_1_1", "name": "開心", "col": 1, "row": 1, "cat": "c-yellow" },
+  { "id": "e_2_1", "name": "平靜", "col": 2, "row": 1, "cat": "c-beige" },
+  { "id": "e_18_1", "name": "生氣", "col": 18, "row": 1, "cat": "c-red" },
+  { "id": "e_1_2", "name": "高興", "col": 1, "row": 2, "cat": "c-yellow" },
+  { "id": "e_2_2", "name": "放心", "col": 2, "row": 2, "cat": "c-beige" },
+  { "id": "e_3_2", "name": "有趣", "col": 3, "row": 2, "cat": "c-brown" },
+  { "id": "e_17_2", "name": "擔心", "col": 17, "row": 2, "cat": "c-pink" },
+  { "id": "e_18_2", "name": "不爽", "col": 18, "row": 2, "cat": "c-red" },
+  { "id": "e_1_3", "name": "快樂", "col": 1, "row": 3, "cat": "c-yellow" },
+  { "id": "e_2_3", "name": "自在", "col": 2, "row": 3, "cat": "c-beige" },
+  { "id": "e_3_3", "name": "好奇", "col": 3, "row": 3, "cat": "c-brown" },
+  { "id": "e_12_3", "name": "難過", "col": 12, "row": 3, "cat": "c-indigo" },
+  { "id": "e_13_3", "name": "尷尬", "col": 13, "row": 3, "cat": "c-purple1" },
+  { "id": "e_14_3", "name": "無奈", "col": 14, "row": 3, "cat": "c-purple2" },
+  { "id": "e_15_3", "name": "害怕", "col": 15, "row": 3, "cat": "c-purple3" },
+  { "id": "e_16_3", "name": "緊張", "col": 16, "row": 3, "cat": "c-violet" },
+  { "id": "e_17_3", "name": "著急", "col": 17, "row": 3, "cat": "c-pink" },
+  { "id": "e_18_3", "name": "憤怒", "col": 18, "row": 3, "cat": "c-red" },
+  { "id": "e_1_4", "name": "喜悅", "col": 1, "row": 4, "cat": "c-yellow" },
+  { "id": "e_2_4", "name": "舒服", "col": 2, "row": 4, "cat": "c-beige" },
+  { "id": "e_3_4", "name": "期待", "col": 3, "row": 4, "cat": "c-brown" },
+  { "id": "e_4_4", "name": "得意", "col": 4, "row": 4, "cat": "c-gray" },
+  { "id": "e_5_4", "name": "害羞", "col": 5, "row": 4, "cat": "c-green1" },
+  { "id": "e_6_4", "name": "無聊", "col": 6, "row": 4, "cat": "c-green2" },
+  { "id": "e_7_4", "name": "驚訝", "col": 7, "row": 4, "cat": "c-cyan" },
+  { "id": "e_11_4", "name": "孤單", "col": 11, "row": 4, "cat": "c-sky" },
+  { "id": "e_12_4", "name": "傷心", "col": 12, "row": 4, "cat": "c-indigo" },
+  { "id": "e_13_4", "name": "難堪", "col": 13, "row": 4, "cat": "c-purple1" },
+  { "id": "e_14_4", "name": "後悔", "col": 14, "row": 4, "cat": "c-purple2" },
+  { "id": "e_15_4", "name": "畏懼", "col": 15, "row": 4, "cat": "c-purple3" },
+  { "id": "e_16_4", "name": "不安", "col": 16, "row": 4, "cat": "c-violet" },
+  { "id": "e_17_4", "name": "心急", "col": 17, "row": 4, "cat": "c-pink" },
+  { "id": "e_18_4", "name": "火冒三丈", "col": 18, "row": 4, "cat": "c-red" },
+  { "id": "e_1_5", "name": "爽", "col": 1, "row": 5, "cat": "c-yellow" },
+  { "id": "e_2_5", "name": "溫暖", "col": 2, "row": 5, "cat": "c-beige" },
+  { "id": "e_3_5", "name": "驚喜", "col": 3, "row": 5, "cat": "c-brown" },
+  { "id": "e_4_5", "name": "自信", "col": 4, "row": 5, "cat": "c-gray" },
+  { "id": "e_5_5", "name": "喜歡", "col": 5, "row": 5, "cat": "c-green1" },
+  { "id": "e_6_5", "name": "討厭", "col": 6, "row": 5, "cat": "c-green2" },
+  { "id": "e_7_5", "name": "疑惑", "col": 7, "row": 5, "cat": "c-cyan" },
+  { "id": "e_8_5", "name": "失望", "col": 8, "row": 5, "cat": "c-blue1" },
+  { "id": "e_9_5", "name": "委屈", "col": 9, "row": 5, "cat": "c-blue1" },
+  { "id": "e_10_5", "name": "無望", "col": 10, "row": 5, "cat": "c-blue1" },
+  { "id": "e_11_5", "name": "寂寞", "col": 11, "row": 5, "cat": "c-sky" },
+  { "id": "e_12_5", "name": "悲傷", "col": 12, "row": 5, "cat": "c-indigo" },
+  { "id": "e_13_5", "name": "羞愧", "col": 13, "row": 5, "cat": "c-purple1" },
+  { "id": "e_14_5", "name": "惋惜", "col": 14, "row": 5, "cat": "c-purple2" },
+  { "id": "e_15_5", "name": "驚嚇", "col": 15, "row": 5, "cat": "c-purple3" },
+  { "id": "e_16_5", "name": "焦慮", "col": 16, "row": 5, "cat": "c-violet" },
+  { "id": "e_17_5", "name": "慌張", "col": 17, "row": 5, "cat": "c-pink" },
+  { "id": "e_18_5", "name": "挫折", "col": 18, "row": 5, "cat": "c-red" },
+  { "id": "e_1_6", "name": "興奮", "col": 1, "row": 6, "cat": "c-yellow" },
+  { "id": "e_2_6", "name": "幸福", "col": 2, "row": 6, "cat": "c-beige" },
+  { "id": "e_3_6", "name": "滿足", "col": 3, "row": 6, "cat": "c-brown" },
+  { "id": "e_4_6", "name": "驕傲", "col": 4, "row": 6, "cat": "c-gray" },
+  { "id": "e_5_6", "name": "羨慕", "col": 5, "row": 6, "cat": "c-green1" },
+  { "id": "e_6_6", "name": "嫉妒", "col": 6, "row": 6, "cat": "c-green2" },
+  { "id": "e_7_6", "name": "矛盾", "col": 7, "row": 6, "cat": "c-cyan" },
+  { "id": "e_8_6", "name": "失落", "col": 8, "row": 6, "cat": "c-blue1" },
+  { "id": "e_9_6", "name": "冤枉", "col": 9, "row": 6, "cat": "c-blue1" },
+  { "id": "e_10_6", "name": "絕望", "col": 10, "row": 6, "cat": "c-blue1" },
+  { "id": "e_11_6", "name": "落寞", "col": 11, "row": 6, "cat": "c-sky" },
+  { "id": "e_12_6", "name": "痛苦", "col": 12, "row": 6, "cat": "c-indigo" },
+  { "id": "e_13_6", "name": "羞辱", "col": 13, "row": 6, "cat": "c-purple1" },
+  { "id": "e_14_6", "name": "自責", "col": 14, "row": 6, "cat": "c-purple2" },
+  { "id": "e_15_6", "name": "恐懼", "col": 15, "row": 6, "cat": "c-purple3" },
+  { "id": "e_16_6", "name": "憂慮", "col": 16, "row": 6, "cat": "c-violet" },
+  { "id": "e_17_6", "name": "焦躁", "col": 17, "row": 6, "cat": "c-pink" },
+  { "id": "e_18_6", "name": "挫敗", "col": 18, "row": 6, "cat": "c-red" }
+];
+
+        const scenarios = [
+            { 
+                text: "同學在背後說我壞話，被我聽到了...", 
+                targets: [
+                    { name: "無聊", thought: "他在浪費時間講八卦，我可以把時間拿來做開心的事。" },
+                    { name: "平靜", thought: "我無法控制別人的嘴，但我可以控制自己的心情。" },
+                    { name: "自信", thought: "我知道我是怎樣的人，不需要被這些話影響。" }
+                ]
+            },
+            { 
+                text: "大家都去吃麥當勞，只有我沒被邀請...", 
+                targets: [
+                    { name: "平靜", thought: "也許只是剛好忘了，或者位置不夠，不是針對我。" },
+                    { name: "自在", thought: "太好了！不用配合大家，我可以去吃自己想吃的。" }
+                ]
+            },
+            { 
+                text: "努力練習了一個月，比賽卻第一輪就輸了...", 
+                targets: [
+                    { name: "羨慕", thought: "對手真的很強，我要學學他的技巧，下次贏回來！" },
+                    { name: "滿足", thought: "雖然輸了，但我比一個月前的自己進步很多了。" },
+                    { name: "期待", thought: "這次發現了不足的地方，下次練習有方向了。" }
+                ]
+            },
+            { 
+                text: "心愛的寵物生病了，醫生說狀況不好...", 
+                targets: [
+                    { name: "平靜", thought: "著急對病情沒幫助，我要穩住心情，好好照顧牠。" },
+                    { name: "溫暖", thought: "謝謝牠陪我這麼久，我要給牠最多的愛和陪伴。" }
+                ]
+            },
+            { 
+                text: "想跟爸媽分享學校的事，但他們都在滑手機...", 
+                targets: [
+                    { name: "好奇", thought: "他們在看什麼這麼入迷？等下問問看。" },
+                    { name: "無聊", thought: "那就算了，我先去做我的事，晚點再找時機講。" },
+                    { name: "期待", thought: "等他們放下手機，我再給他們一個大驚喜。" }
+                ]
+            },
+            { 
+                text: "我進教室的時候，看到班上同學們在笑...", 
+                targets: [
+                    { name: "有趣", thought: "不知道發生什麼好笑的事？我也想聽聽！" },
+                    { name: "好奇", thought: "班上氣氛真好，趕快加入話題。" },
+                    { name: "放心", thought: "大家看起來心情都不錯，今天應該會很順利。" }
+                ]
+            },
+            { 
+                text: "考試成績發下來，比預期的差很多...", 
+                targets: [
+                    { name: "好奇", thought: "奇怪，是哪裡弄錯了？我要把它搞懂。" },
+                    { name: "期待", thought: "現在發現錯誤是好事，大考就不會再錯了！" },
+                    { name: "平靜", thought: "一次成績不代表全部，下次還有機會。" }
+                ]
+            },
+            { 
+                text: "好朋友最近對我很冷淡，訊息都回很慢...", 
+                targets: [
+                    { name: "放心", thought: "他可能只是最近功課多或家裡有事，不是討厭我。" },
+                    { name: "自在", thought: "給彼此一點空間也是好事，我也來忙自己的興趣。" }
+                ]
+            },
+            { 
+                text: "上台報告時講錯話，全班都看著我...", 
+                targets: [
+                    { name: "有趣", thought: "哎呀口誤了，這也是個讓大家笑一下的幽默時刻！" },
+                    { name: "自信", thought: "沒關係，修正一下繼續講，我準備得很充分。" },
+                    { name: "舒服", thought: "深呼吸，放輕鬆，大家不會記得這個小失誤的。" }
+                ]
+            },
+            { 
+                text: "明天就是校慶表演了，我很怕會忘記舞步...", 
+                targets: [
+                    { name: "興奮", thought: "緊張代表我在乎，這股能量會讓表演更有爆發力！" },
+                    { name: "舒服", thought: "身體已經練習很多次了，相信肌肉記憶，享受舞台就好。" }
+                ]
+            }
+        ];
+
+        // 玩家原型
+        const allPlayerConfig = [
+            { id: 0, name: "玩家 A", icon: "A", color: "#d32f2f" },
+            { id: 1, name: "玩家 B", icon: "B", color: "#1976d2" },
+            { id: 2, name: "玩家 C", icon: "C", color: "#388e3c" },
+            { id: 3, name: "玩家 D", icon: "D", color: "#fbc02d" },
+            { id: 4, name: "玩家 E", icon: "E", color: "#8e24aa" }, // 紫色
+            { id: 5, name: "玩家 F", icon: "F", color: "#f57c00" }  // 橘色
+        ];
+
+        let players = [];
+        let numPlayers = 4; // 預設
+
+        let state = "INIT"; 
+        let currentScenarioObj = null;
+        let activeTargets = []; 
+        let activeTargetCoords = []; 
+        let placementIndex = 0;
+        let turnIndex = 0;
+        let pendingPos = null;
+        let isDiceRolling = false;
+
+        window.onload = function() { renderBoard(); };
+
+        // 人數選擇
+        function selectPlayerNum(n, btn) {
+            numPlayers = n;
+            document.querySelectorAll(".p-btn").forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+        }
+
+        function renderBoard() {
+            const board = document.getElementById("board");
+            board.innerHTML = "";
+            
+            let corner = document.createElement("div");
+            corner.className = "corner-label";
+            corner.style.gridColumn = 1;
+            corner.style.gridRow = 1;
+            corner.innerHTML = '<span class="corner-arrow-h">族 ➡</span><span class="corner-arrow-v">週期 ⬇</span>';
+            board.appendChild(corner);
+
+            for(let c=1; c<=18; c++) {
+                let div = document.createElement("div");
+                div.className = "axis-label";
+                div.textContent = c;
+                div.style.gridColumn = c + 1; div.style.gridRow = 1;
+                board.appendChild(div);
+            }
+            for(let r=1; r<=6; r++) {
+                let div = document.createElement("div");
+                div.className = "axis-label";
+                div.textContent = r;
+                div.style.gridColumn = 1; div.style.gridRow = r + 1;
+                board.appendChild(div);
+            }
+
+            const cellMap = {};
+            emotionData.forEach(e => {
+                const key = `${e.col}_${e.row}`;
+                if (!cellMap[key]) cellMap[key] = { ...e, names: [e.name] };
+                else cellMap[key].names.push(e.name);
+            });
+
+            Object.values(cellMap).forEach(e => {
+                let div = document.createElement("div");
+                div.className = "element-cell " + e.cat;
+                div.style.gridColumn = e.col + 1;
+                div.style.gridRow = e.row + 1;
+                div.innerHTML = e.names.join("<br>");
+                if (e.names.length > 1 || e.names[0].length >= 4) {
+                    div.style.fontSize = "12px"; 
+                }
+                div.onclick = () => onCellClick(e);
+                board.appendChild(div);
+            });
+            
+            const tContainer = document.createElement("div");
+            tContainer.id = "target-container";
+            board.appendChild(tContainer);
+        }
+
+        function startGame() {
+            // 初始化玩家陣列
+            players = allPlayerConfig.slice(0, numPlayers).map(p => ({...p, pos: null}));
+
+            document.getElementById("phase-start").classList.add("hidden");
+            document.getElementById("scenario-area").classList.remove("hidden");
+            document.getElementById("phase-placement").classList.remove("hidden");
+            
+            setupScenario();
+        }
+
+        function setupScenario() {
+            currentScenarioObj = scenarios[Math.floor(Math.random() * scenarios.length)];
+            document.getElementById("scenario-text").textContent = currentScenarioObj.text;
+
+            activeTargets = [];
+            activeTargetCoords = [];
+            currentScenarioObj.targets.forEach(t => {
+                const elData = emotionData.find(e => e.name === t.name);
+                if (elData) {
+                    activeTargets.push({ ...t, ...elData });
+                    activeTargetCoords.push({ col: elData.col, row: elData.row });
+                }
+            });
+
+            state = "PLACEMENT";
+            placementIndex = 0;
+            updatePlacementUI();
+            
+            players.forEach(p => p.pos = null);
+            document.querySelectorAll(".token").forEach(t => t.remove());
+            document.querySelectorAll(".element-cell").forEach(el => el.classList.add("selectable"));
+            document.getElementById("target-container").innerHTML = "";
+        }
+
+        function onCellClick(data) {
+            if (state !== "PLACEMENT") return;
+            pendingPos = { col: data.col, row: data.row };
+            document.querySelectorAll(".token.preview").forEach(t => t.remove());
+            const p = players[placementIndex];
+            const token = document.createElement("div");
+            token.className = "token preview";
+            token.textContent = p.icon;
+            token.style.backgroundColor = p.color;
+            token.style.gridColumn = pendingPos.col + 1;
+            token.style.gridRow = pendingPos.row + 1;
+            document.getElementById("board").appendChild(token);
+
+            const btn = document.getElementById("btn-confirm-pos");
+            btn.classList.remove("bg-disabled");
+            btn.classList.add("bg-blue");
+            btn.textContent = `✅ 確認 ${p.name} 的位置`;
+        }
+
+        function confirmPlacement() {
+            if (!pendingPos) return;
+            const p = players[placementIndex];
+            p.pos = pendingPos;
+            pendingPos = null;
+            document.querySelectorAll(".token.preview").forEach(t => t.remove());
+            updatePlayerToken(p);
+
+            const btn = document.getElementById("btn-confirm-pos");
+            btn.classList.add("bg-disabled");
+            btn.classList.remove("bg-blue");
+            btn.textContent = "請先點選地圖";
+
+            placementIndex++;
+            if (placementIndex >= players.length) {
+                state = "PLAYING";
+                document.getElementById("phase-placement").classList.add("hidden");
+                document.getElementById("phase-playing").classList.remove("hidden");
+                document.querySelectorAll(".element-cell").forEach(el => el.classList.remove("selectable"));
+                
+                turnIndex = 0;
+                updateTurnInfo();
+                renderPlayerList();
+            } else {
+                updatePlacementUI();
+            }
+        }
+
+        function updatePlacementUI() {
+            const p = players[placementIndex];
+            const title = document.getElementById("placement-title");
+            title.innerHTML = `請 <span style="color:${p.color}">${p.name}</span> 選擇位置`;
+        }
+
+        function rollDice() {
+            if (isDiceRolling || state !== "PLAYING") return;
+            isDiceRolling = true;
+            const diceBox = document.getElementById("dice-btn");
+            diceBox.classList.add("disabled");
+            let rolls = 0;
+            const interval = setInterval(() => {
+                const rand = Math.floor(Math.random() * 6) + 1;
+                diceBox.textContent = rand;
+                rolls++;
+                if (rolls > 10) {
+                    clearInterval(interval);
+                    const finalStep = Math.floor(Math.random() * 6) + 1;
+                    diceBox.textContent = finalStep;
+                    setTimeout(() => doAutoMove(finalStep), 500);
+                }
+            }, 80);
+        }
+
+        async function doAutoMove(steps) {
+            const p = players[turnIndex];
+            let hasWon = false;
+            let finalTarget = null;
+
+            for (let i = 0; i < steps; i++) {
+                const hitTarget = activeTargets.find(t => t.col === p.pos.col && t.row === p.pos.row);
+                if (hitTarget) {
+                    hasWon = true;
+                    finalTarget = hitTarget;
+                    break;
+                }
+                let nextPos = getNextStepBFS(p.pos, activeTargetCoords);
+                if (nextPos) {
+                    p.pos = nextPos;
+                    updatePlayerToken(p);
+                    await new Promise(r => setTimeout(r, 300));
+                } else {
+                    break;
+                }
+            }
+
+            if (!hasWon) {
+                const hitTarget = activeTargets.find(t => t.col === p.pos.col && t.row === p.pos.row);
+                if (hitTarget) {
+                    hasWon = true;
+                    finalTarget = hitTarget;
+                }
+            }
+
+            document.getElementById("dice-btn").classList.remove("disabled");
+            document.getElementById("dice-btn").textContent = "🎲";
+            isDiceRolling = false;
+
+            if (hasWon) {
+                showResults(p, finalTarget);
+            } else {
+                turnIndex = (turnIndex + 1) % players.length;
+                updateTurnInfo();
+                renderPlayerList();
+            }
+        }
+
+        function getNextStepBFS(startPos, targets) {
+            let queue = [{ pos: startPos, path: [] }];
+            let visited = new Set();
+            visited.add(`${startPos.col},${startPos.row}`);
+
+            while (queue.length > 0) {
+                let { pos, path } = queue.shift();
+                const neighbors = [
+                    { col: pos.col, row: pos.row - 1 }, { col: pos.col, row: pos.row + 1 },
+                    { col: pos.col - 1, row: pos.row }, { col: pos.col + 1, row: pos.row }
+                ];
+                for (let next of neighbors) {
+                    if (targets.some(t => t.col === next.col && t.row === next.row)) {
+                        return path.length === 0 ? next : path[0];
+                    }
+                    const isValid = emotionData.some(e => e.col === next.col && e.row === next.row);
+                    const key = `${next.col},${next.row}`;
+                    if (isValid && !visited.has(key)) {
+                        visited.add(key);
+                        let newPath = [...path, next];
+                        queue.push({ pos: next, path: newPath });
+                    }
+                }
+            }
+            return null;
+        }
+
+        function showResults(winner, reachedTarget) {
+            revealAllTargets();
+            renderResultContent(winner, reachedTarget);
+            document.getElementById("modal-win").classList.remove("hidden");
+        }
+
+        function endGameManually() {
+            revealAllTargets();
+            renderResultContent(null, null);
+            document.getElementById("modal-win").classList.remove("hidden");
+        }
+
+        function revealAllTargets() {
+            const container = document.getElementById("target-container");
+            container.innerHTML = "";
+            activeTargets.forEach(t => {
+                const div = document.createElement("div");
+                div.className = "token-target";
+                div.style.gridColumn = t.col + 1;
+                div.style.gridRow = t.row + 1;
+                container.appendChild(div);
+            });
+        }
+
+        function renderResultContent(winner, reachedTarget) {
+            const container = document.getElementById("thoughts-container");
+            container.innerHTML = "";
+            const title = document.getElementById("modal-title");
+            const subtitle = document.getElementById("modal-subtitle");
+
+            if (winner) {
+                title.textContent = `🎉 ${winner.name} 抵達目標！`;
+                subtitle.textContent = `恭喜抵達「${reachedTarget.name}」，來看看還有哪些可能的結果？`;
+            } else {
+                title.textContent = "🏁 遊戲手動結算";
+                subtitle.textContent = "這題情境的所有可能結果如下：";
+            }
+
+            activeTargets.forEach(t => {
+                const isReached = reachedTarget && reachedTarget.name === t.name;
+                const div = document.createElement("div");
+                div.className = `thought-card ${isReached ? 'reached' : ''}`;
+                div.innerHTML = `
+                    <div class="thought-title">
+                        <span>${t.name}</span>
+                        ${isReached ? '<small>📍 你抵達了</small>' : '<small>💡 其他可能性</small>'}
+                    </div>
+                    <div class="thought-desc">${t.thought}</div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // --- 修正後的下一輪邏輯 ---
+        function nextRound() {
+            // 1. 關閉彈窗
+            document.getElementById("modal-win").classList.add("hidden");
+            
+            // 2. 隱藏遊戲進行中畫面 & 情境顯示
+            document.getElementById("phase-playing").classList.add("hidden");
+            document.getElementById("scenario-area").classList.add("hidden");
+            
+            // 3. 確保選位畫面也是隱藏的 (以防萬一)
+            document.getElementById("phase-placement").classList.add("hidden");
+
+            // 4. 顯示最開始的「歡迎/人數選擇」畫面
+            document.getElementById("phase-start").classList.remove("hidden");
+            
+            // 5. 清空目標框 (視覺清理)
+            document.getElementById("target-container").innerHTML = "";
+        }
+
+        function updatePlayerToken(p) {
+            let token = document.getElementById("p-token-" + p.id);
+            if (!token) {
+                token = document.createElement("div");
+                token.id = "p-token-" + p.id;
+                token.className = "token";
+                token.textContent = p.icon;
+                token.style.backgroundColor = p.color;
+                document.getElementById("board").appendChild(token);
+            }
+            token.style.gridColumn = p.pos.col + 1;
+            token.style.gridRow = p.pos.row + 1;
+
+            const offset = 14; 
+            // 擴充至6人位置 (3x2 網格微調)
+            const positions = [
+                `translate(-${offset}px, -${offset}px)`, // A 左上
+                `translate(${offset}px, -${offset}px)`,  // B 右上
+                `translate(-${offset}px, ${offset}px)`,  // C 左下
+                `translate(${offset}px, ${offset}px)`,   // D 右下
+                `translate(0px, -${offset}px)`,          // E 中上
+                `translate(0px, ${offset}px)`            // F 中下
+            ];
+            
+            let transform = positions[p.id % 6];
+            if (state === "PLAYING" && turnIndex === p.id) {
+                token.style.zIndex = 100;
+                token.style.transform = transform + " scale(1.3)";
+                token.style.boxShadow = "0 0 8px rgba(0,0,0,0.6)";
+                token.style.border = "2px solid #333";
+            } else {
+                token.style.zIndex = 20;
+                token.style.transform = transform + " scale(1.0)";
+                token.style.boxShadow = "none";
+                token.style.border = "2px solid #fff";
+            }
+        }
+
+        function updateTurnInfo() {
+            const p = players[turnIndex];
+            const span = document.getElementById("turn-display");
+            span.textContent = `${p.name} (${p.icon})`;
+            span.style.color = p.color;
+            players.forEach(pl => { if (pl.pos) updatePlayerToken(pl); });
+        }
+
+        function renderPlayerList() {
+            const list = document.getElementById("player-list");
+            list.innerHTML = "";
+            players.forEach((p, idx) => {
+                const item = document.createElement("div");
+                item.className = "player-status-row " + (idx === turnIndex ? "active" : "");
+                item.innerHTML = `
+                    <div style="flex:1;">
+                        <span style="font-weight:bold; color:${p.color}">${p.icon} ${p.name}</span>
+                    </div>
+                    <div style="font-size:14px; color:#666;">
+                        ${(p.pos && activeTargetCoords.length > 0) ? '探索中...' : '等待中'}
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+    </script>
+</body>
+</html>
